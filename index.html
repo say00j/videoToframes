@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+  </head>
+  <style>
+    video {
+      width: 400px;
+    }
+    canvas {
+      border: 2px solid black;
+    }
+  </style>
+  <body>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <input type="file" id="videoInput" accept="video/*" />
+    <video id="video" style="display: none"></video>
+    <canvas id="canvas"></canvas>
+    <p id="progress"></p>
+    <script>
+      let zip = new JSZip();
+      let input = document.getElementById("videoInput");
+      let video = document.getElementById("video");
+      const fps = 1;
+      let body = document.querySelector("body");
+      let width = 1280 / 4;
+      let height = 720 / 4;
+
+      input.addEventListener("change", () => {
+        let url = URL.createObjectURL(input.files[0]);
+        console.log(url);
+        video.src = url;
+      });
+
+      video.addEventListener("loadedmetadata", () => {
+        console.log(
+          video.duration,
+          video.videoWidth,
+          video.videoHeight,
+          video.currentTime,
+        );
+
+        let canvas = document.getElementById("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        extractFrames().then(() => {
+          generateZip();
+        });
+      });
+
+      async function extractFrames() {
+        let c = canvas.getContext("2d");
+        for (let t = 0; t < video.duration; t += 1 / fps) {
+          await seek(t);
+
+          c.drawImage(video, 0, 0, width, height);
+
+          const blob = await new Promise((resolve) => {
+            // canvas.toBlob(resolve, "image/png");
+            canvas.toBlob(resolve, "image/jpeg", 0.8);
+          });
+
+          zip.file(`frame_${t}.png`, blob);
+          progress_update((t / video.duration) * 100);
+        }
+      }
+
+      function seek(time) {
+        return new Promise((resolve) => {
+          video.currentTime = time;
+
+          video.onseeked = () => {
+            resolve();
+          };
+        });
+      }
+
+      function progress_update(value) {
+        let p = document.getElementById("progress");
+        p.innerText = `${value}%`;
+      }
+
+      async function generateZip() {
+        zip.generateAsync({ type: "blob" }).then((zipBlob) => {
+          const a = document.createElement("a");
+
+          a.href = URL.createObjectURL(zipBlob);
+
+          a.download = "frames.zip";
+
+          //   a.click();
+          a.innerText = "Download Frames";
+          body.appendChild(a);
+        });
+      }
+    </script>
+  </body>
+</html>
